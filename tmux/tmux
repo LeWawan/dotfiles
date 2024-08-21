@@ -1,60 +1,97 @@
 #!/usr/bin/env bash
 
-NVIM="~/nvim-macos/bin/nvim ."
+NVIM="nvim ."
 DOCKER_COMPOSE_UP="docker-compose up"
-DOCKER_ENV="~/Lab/docker-env"
+DOCKER_ENV="~/Lab/docker"
 CONFIG="~/.config/nvim"
 LAB="~/Lab"
+WEB3="~/Lab/perso/web-3"
+
+WEB3="~/Lab/perso/web-3"
+
+WORK_MERCHANT="~/Lab/work/merchant-web"
+WORK_CORE="~/Lab/work/web-core"
+WORK_ADMIN="~/Lab/work/work-admin-web"
+
+WORK_BACKEND="~/Lab/work/backend"
+WORK_CMS="~/Lab/work/work-cms"
+
+WORK_WOOCOMMERCE="~/Lab/cms/work-woocommerce"
+WORK_MAGENTO="~/Lab/cms/work-magento"
+WORK_PRESTASHOP="~/Lab/cms/work-prestashop"
+WORK_DRUPAL="~/Lab/cms/work-drupal"
+
+WORK_IOS="~/Lab/ios-app"
 
 createWindow() {
-    session=$1
-    window=$2
-    shift
-    shift
-    hasWindow=$(tmux list-windows -t $session | grep "$window")
-    if [ -z "$hasWindow" ]; then
-        cmd="tmux -f ~/.config/nvim/tmux.conf neww -t $session: -n $window -d"
-        if [ $# -gt 0 ]; then
-            cmd="$cmd $@"
-        fi
-        echo "Creating Window(\"$hasWindow\"): $cmd"
-        eval $cmd
-    fi
+	session=$1
+	window=$2
+	shift
+	shift
+	hasWindow=$(tmux list-windows -t $session | grep "$window")
+	if [ -z "$hasWindow" ]; then
+		cmd="tmux -f ~/.config/nvim/tmux.conf neww -t $session: -n $window -d"
+		if [ $# -gt 0 ]; then
+			cmd="$cmd $@"
+		fi
+		echo "Creating Window(\"$hasWindow\"): $cmd"
+		eval $cmd
+	fi
 }
 
 createSession() {
-    session=$1
-    window=$2
-    shift
-    shift
-    cmd="tmux new -f ~/.config/nvim/tmux.conf -s $session -d -n $window $@ > /dev/null 2>&1"
+	session=$1
+	window=$2
+	shift
+	shift
+	cmd="tmux new -f ~/.config/nvim/tmux.conf -s $session -d -n $window $@ > /dev/null 2>&1"
 
-    echo "Creating Session: $cmd"
-    eval $cmd
+	echo "Creating Session: $cmd"
+	eval $cmd
 }
 
 while [ "$#" -gt 0 ]; do
-    curr=$1
-    shift
+	curr=$1
+	shift
 
-    case "$curr" in
-    "-config")
-        createSession config primary
-        createWindow config config -c $CONFIG "~/nvim-macos/bin/nvim ."
-        ;;
-    "-docker")
-        createSession docker primary
-        createWindow docker docker-env -c $DOCKER_ENV "~/nvim-macos/bin/nvim ."
-        ;;
-    "-random")
-        createSession random primary
-        createWindow random vim -c $LAB "~/nvim-macos/bin/nvim ."
-        ;;
-    "-playground")
-        createSession playground primary
-        ;;
-    # Work in progress
-    *) echo "Unavailable command... $curr"
-    esac
+	case "$curr" in
+	"-config")
+		createSession config primary
+		createWindow config config -c $CONFIG "nvim ."
+		;;
+	"-dfront")
+		createSession work-front primary
+		createWindow work-front merchant-web -c $WORK_MERCHANT "nvim ."
+		createWindow work-front core-web -c $WORK_CORE "nvim ."
+		createWindow work-front admin-web -c $WORK_ADMIN "nvim ."
+		;;
+	"-dcms")
+		createSession work-cms primary
+		createWindow work-cms work-woocommerce -c $WORK_WOOCOMMERCE "nvim ."
+		createWindow work-cms work-magento -c $WORK_MAGENTO "nvim ."
+		createWindow work-cms work-prestashop -c $WORK_PRESTASHOP "nvim ."
+		createWindow work-cms work-drupal -c $WORK_DRUPAL "nvim ."
+		;;
+	"-dapps")
+		createSession work-apps primary
+		createWindow work-apps work-ios -c $WORK_IOS "nvim ."
+		;;
+	"-dback")
+		createSession work-back primary
+		createWindow work-back work-backend -c $WORK_BACKEND "nvim ."
+		;;
+	"-docker")
+		createSession docker primary
+		createWindow docker docker-env -c $DOCKER_ENV "nvim ."
+		;;
+	"-random")
+		createSession random primary
+		createWindow random vim -c $LAB "nvim ."
+		;;
+	"-playground")
+		createSession playground primary
+		;;
+	# Work in progress
+	*) echo "Unavailable command... $curr" ;;
+	esac
 done
-
