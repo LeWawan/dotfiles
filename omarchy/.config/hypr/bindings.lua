@@ -110,3 +110,9 @@ end
 
 o.bind("SUPER + SHIFT + ALT + code:34", "Make PiP video smaller", pip_resize(-160, -90))
 o.bind("SUPER + SHIFT + ALT + code:35", "Make PiP video larger", pip_resize(160, 90))
+
+-- Dictation keys from before Alt + Space and Right Alt became the defaults.
+-- Remove these lines to give the keys back to applications.
+if o.dictation_installed and o.dictation_installed() then
+  o.bind_hold("F9", "Start dictation (push-to-talk)", "omarchy-dictation start", "Stop dictation (push-to-talk)", "omarchy-dictation stop")
+end
