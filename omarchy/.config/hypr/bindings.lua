@@ -98,3 +98,15 @@ o.bind(
   "Activity",
   'CCTV_DAEMON_PASSWORD="$(secret-tool lookup service cctv type password)" omarchy-launch-tui cctv'
 )
+
+-- PiP video player resize: SUPER + SHIFT + ALT + [ / ]
+-- Targets the PiP window even when unfocused (the tag:pip selector doesn't
+-- match in dispatchers, so look up its address).
+local function pip_resize(dx, dy)
+  return "a=$(hyprctl clients -j | jq -r 'first(.[] | select(.tags | index(\"pip*\"))) .address // empty');"
+    .. ' [ -n "$a" ] && hyprctl dispatch "hl.dsp.window.resize({ window = \\"address:$a\\", x = '
+    .. dx .. ", y = " .. dy .. ', relative = true })"'
+end
+
+o.bind("SUPER + SHIFT + ALT + code:34", "Make PiP video smaller", pip_resize(-160, -90))
+o.bind("SUPER + SHIFT + ALT + code:35", "Make PiP video larger", pip_resize(160, 90))
