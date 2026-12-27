@@ -1,0 +1,205 @@
+#!/usr/bin/env bash
+# One-off: move a machine from the old layout (bin/core, shared/) to this one.
+# History was rewritten, so do not git pull. Run from the old clone:
+#
+#   cd ~/.dotfiles && git fetch && bash <(git show origin/main:install/migrate)
+#
+# Nothing is deleted: the old clone stays in ~/.dotfiles.old and private files
+# are copied to ~/dotfiles-migration first. Works with the bash 3.2 of macOS.
+set -euo pipefail
+
+REPO="$HOME/.dotfiles"
+OLD="$HOME/.dotfiles.old"
+NEW="$HOME/.dotfiles.new"
+SAVE="$HOME/dotfiles-migration"
+
+# Real files that used to live in the repo and are now local to each machine.
+PRIVATE=(
+  .claude/CLAUDE.md .claude/settings.json .claude/skills/mr-create
+  .config/opencode/opencode.json .bash_history
+  .config/github-copilot .config/lazygit .config/htop .config/go
+)
+
+# Slicer preset dirs, relative to $HOME. They may be links into the old clone.
+preset_dirs() {
+  local app dir
+  for app in BambuStudio OrcaSlicer BambuStudio_OrcaSlicer; do
+    for dir in "$HOME/Library/Application Support/$app"/user/*/{filament,process} "$HOME/.config/$app"/user/*/{filament,process}; do
+      [[ -d "$dir" ]] && printf '%s\n' "${dir#"$HOME"/}"
+    done
+  done
+  return 0
+}
+
+say() { printf '\n\033[1m== %s\033[0m\n' "$*"; }
+die() { printf 'STOP: %s\n' "$*" >&2; exit 1; }
+ask() {
+  local answer
+  read -r -p "$1 [y/N] " answer || true
+  [[ "$answer" == [yYoO]* ]]
+}
+
+check() {
+  local path
+  [[ -f "$REPO/bin/core/clean-env" ]] || die "$REPO does not use the old layout, nothing to migrate."
+  for path in "$OLD" "$NEW" "$SAVE"; do
+    [[ ! -e "$path" ]] || die "$path already exists, move it away first."
+  done
+  command -v stow >/dev/null || die "stow is not installed."
+
+  say "Checking for work that only exists here"
+  local dirty commits stashes published
+  dirty=$(git -C "$REPO" status --short)
+  # Hashes changed with the rewrite, author dates did not.
+  published=$(git -C "$REPO" log --remotes=origin --format=%at | sort -u)
+  commits=$(git -C "$REPO" log --branches --no-merges --format='%at %s' -- . ':!shared/.claude' |
+    awk 'NR == FNR { seen[$1] = 1; next } !($1 in seen)' <(printf '%s\n' "$published") -)
+  stashes=$(git -C "$REPO" stash list)
+  [[ -z "$dirty" ]] || printf 'Uncommitted changes:\n%s\n' "$dirty"
+  [[ -z "$commits" ]] || printf 'Commits not on GitHub:\n%s\n' "$commits"
+  [[ -z "$stashes" ]] || printf 'Stashes:\n%s\n' "$stashes"
+  if [[ -n "$dirty$commits$stashes" ]]; then
+    echo "They will stay in $OLD. Only slicer presets are carried over."
+    ask "Continue anyway?" || die "nothing was changed."
+  else
+    echo "None."
+  fi
+}
+
+save_private() {
+  say "Copying private files to $SAVE"
+  local f
+  mkdir "$SAVE"
+  chmod 700 "$SAVE"
+  for f in "${PRIVATE[@]}"; do
+    [[ -e "$HOME/$f" ]] || continue
+    mkdir -p "$SAVE/$(dirname "$f")"
+    cp -RL "$HOME/$f" "$SAVE/$f"
+    echo "  $f"
+  done
+  while IFS= read -r f; do
+    mkdir -p "$SAVE/$f"
+    # Broken links inside make cp complain, the rest is still copied.
+    cp -RL "$HOME/$f/." "$SAVE/$f/" 2>/dev/null || true
+    echo "  $f"
+  done < <(preset_dirs)
+}
+
+unlink_old() {
+  say "Removing the old links"
+  (cd "$REPO" && bash bin/core/clean-env)
+  # Links stow no longer knows about, such as slicer presets.
+  local dir depth
+  while read -r depth dir; do
+    [[ -d "$dir" ]] || continue
+    find "$dir" -maxdepth "$depth" -type l -lname '*.dotfiles/*' -print -exec rm {} \;
+  done <<EOF
+1 $HOME
+6 $HOME/.config
+4 $HOME/.claude
+3 $HOME/.local
+6 $HOME/Library/Application Support/BambuStudio
+6 $HOME/Library/Application Support/OrcaSlicer
+6 $HOME/Library/Application Support/BambuStudio_OrcaSlicer
+EOF
+}
+
+restore_private() {
+  say "Putting private files back as local files"
+  local f
+  for f in "${PRIVATE[@]}"; do
+    [[ -e "$SAVE/$f" ]] || continue
+    if [[ -e "$HOME/$f" ]]; then
+      echo "  $f already there, left alone"
+      continue
+    fi
+    mkdir -p "$(dirname "$HOME/$f")"
+    cp -R "$SAVE/$f" "$HOME/$f"
+    echo "  $f"
+  done
+
+  # Presets go back as real files, link-slicers then merges them into the repo.
+  for f in Library .config/BambuStudio .config/OrcaSlicer .config/BambuStudio_OrcaSlicer; do
+    [[ -d "$SAVE/$f" ]] || continue
+    mkdir -p "$HOME/$f"
+    cp -Rn "$SAVE/$f/." "$HOME/$f/" || true
+    echo "  $f (slicer presets)"
+  done
+
+  # The writing mode hooks are gone, so drop what still points to them.
+  command -v python3 >/dev/null || { echo "  python3 missing: remove the modes- hooks from settings.json by hand"; return 0; }
+  python3 - "$HOME/.claude" <<'PY'
+import json, os, re, sys
+root = sys.argv[1]
+path = os.path.join(root, "settings.json")
+if os.path.isfile(path):
+    with open(path) as f:
+        data = json.load(f)
+    before = json.dumps(data)
+    hooks = data.get("hooks", {})
+    for event in list(hooks):
+        hooks[event] = [h for h in hooks[event] if "/modes-" not in json.dumps(h)]
+        if not hooks[event]:
+            del hooks[event]
+    if "hooks" in data and not hooks:
+        del data["hooks"]
+    if "/modes-" in json.dumps(data.get("statusLine", "")):
+        del data["statusLine"]
+    if json.dumps(data) != before:
+        with open(path, "w") as f:
+            json.dump(data, f, indent=2, ensure_ascii=False)
+            f.write("\n")
+        print("  settings.json: removed the modes- hooks")
+path = os.path.join(root, "CLAUDE.md")
+if os.path.isfile(path):
+    with open(path) as f:
+        text = f.read()
+    new = re.sub(r"^## Writing and coding modes.*?(?=^## )", "", text, flags=re.S | re.M)
+    if new != text:
+        with open(path, "w") as f:
+            f.write(new)
+        print("  CLAUDE.md: removed the writing modes section")
+PY
+}
+
+main() {
+  local url
+  check
+  url=$(git -C "$REPO" remote get-url origin)
+
+  say "Plan"
+  echo "1. clone $url
+2. copy private files to $SAVE
+3. remove the old links
+4. move the current clone to $OLD and put the new one in place
+5. start the installer"
+  ask "Go?" || die "nothing was changed."
+
+  # Clone first: a network or key problem must not leave the machine unlinked.
+  say "Cloning"
+  cd "$HOME"
+  git clone "$url" "$NEW"
+  git -C "$NEW" submodule update --init || echo "WARN: nvim submodule not fetched, install/stow will retry"
+
+  save_private
+  unlink_old
+
+  say "Swapping clones"
+  mv "$REPO" "$OLD"
+  mv "$NEW" "$REPO"
+  restore_private
+
+  say "Installer"
+  echo "On a first run pick: system deps, stow, dev tools, neovim, tmux, slicer presets."
+  "$REPO/run" || echo "Some steps failed. Fix them, then run $REPO/run again."
+
+  say "Result"
+  "$REPO/bin/.local/bin/dotfiles-drift" || true
+  echo "
+Slicer presets changed on this machine show up in: git -C $REPO status
+Open a new terminal. In tmux, press prefix + I to install the plugins.
+Once everything works, delete $OLD and $SAVE.
+Never push from $OLD, it would put the old history back online."
+}
+
+main "$@"
