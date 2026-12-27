@@ -26,6 +26,11 @@ alias nah="git reset --hard && git clean -df"
 alias vim="nvim"
 alias python="python3"
 
+# Reports Claude's state to herdr from nvim terminals. Claude won't start if the file is missing.
+if [ -f ~/.config/nvim/lua/thewawan/herdr-bridge/claude-hooks.json ]; then
+  alias claude='claude --settings ~/.config/nvim/lua/thewawan/herdr-bridge/claude-hooks.json'
+fi
+
 # --- CD aliases ---
 alias ..='cd ..'
 alias ...='cd ../..'

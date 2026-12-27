@@ -2,8 +2,6 @@
 
 [[ -f ~/.bashrc ]] && . ~/.bashrc
 
-. "$HOME/.local/share/../bin/env"
-
 # Mammouth Code
 export PATH="$HOME/.mammouth/bin:$PATH"
 
