@@ -1,10 +1,5 @@
 [tools]
-claude = "latest"
-codex = "latest"
-copilot = "latest"
-gh = "latest"
 go = "latest"
 ni = "latest"
-node = "latest"
-opencode = "latest"
+node = "26.15.0"
 pnpm = "latest"
