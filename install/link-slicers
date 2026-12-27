@@ -1,0 +1,51 @@
+#!/usr/bin/env bash
+# Link slicer presets (filament + process) to slicers/, on Linux and macOS.
+# Editing a preset in OrcaSlicer/BambuStudio then writes straight into the repo.
+# Existing live presets are merged into the repo first (live wins).
+source "$(dirname "$0")/_helpers.sh"
+source "$(dirname "$0")/env.sh"
+
+CONFIG_ROOT="$HOME/.config"
+is_macos && CONFIG_ROOT="$HOME/Library/Application Support"
+
+# config dir -> slicers/<name>. The OrcaSlicer-bambulab fork uses
+# "BambuStudio_OrcaSlicer" and shares the orcaslicer presets.
+SLICERS=(
+  "OrcaSlicer:orcaslicer"
+  "BambuStudio_OrcaSlicer:orcaslicer"
+  "BambuStudio:bambustudio"
+)
+
+link_kind() {
+  local live="$1" repo="$2"
+  if [[ -L "$live" ]]; then
+    case "$(readlink "$live")" in
+      *dotfiles/*) rm "$live" ;; # ours, possibly from an older layout
+      *) log_warn "$live links elsewhere, skipping."; return ;;
+    esac
+  elif [[ -d "$live" ]]; then
+    mkdir -p "$repo"
+    # Older setups linked preset by preset. Those links are not real presets.
+    find "$live" -type l -lname '*dotfiles/*' -delete
+    cp -a "$live/." "$repo/"
+    rm -rf "$live"
+  fi
+  mkdir -p "$repo" "$(dirname "$live")"
+  ln -s "$repo" "$live"
+  log_info "  ${live#"$CONFIG_ROOT"/} -> ${repo#"$DOTFILES"/}"
+}
+
+for entry in "${SLICERS[@]}"; do
+  live_user="$CONFIG_ROOT/${entry%%:*}/user"
+  repo_user="$DOTFILES/slicers/${entry##*:}/user"
+  [[ -d "$CONFIG_ROOT/${entry%%:*}" ]] || continue # not installed
+
+  # Profiles known to the slicer or to the repo.
+  while IFS= read -r profile; do
+    for kind in filament process; do
+      link_kind "$live_user/$profile/$kind" "$repo_user/$profile/$kind"
+    done
+  done < <(for d in "$live_user"/*/ "$repo_user"/*/; do [[ -d "$d" ]] && basename "$d"; done | sort -u)
+done
+
+log_info "Done. Review with: git -C $DOTFILES status"
