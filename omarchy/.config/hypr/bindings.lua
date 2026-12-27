@@ -56,10 +56,6 @@ o.bind("SUPER + CTRL + M", "Toggle night brightness", "/home/wawan/.local/bin/om
 -- Personal application bindings (migrated from bindings.conf)
 -- ---------------------------------------------------------------------------
 
--- Typora (replaces default Omawrite on SUPER+SHIFT+W)
-hl.unbind("SUPER + SHIFT + W")
-o.bind("SUPER + SHIFT + W", "Typora", { launch = "typora --enable-wayland-ime" })
-
 -- Steam (replaces default Google Maps on SUPER+SHIFT+S)
 hl.unbind("SUPER + SHIFT + S")
 o.bind("SUPER + SHIFT + S", "Steam", { launch = "steam", focus = "steam" })
