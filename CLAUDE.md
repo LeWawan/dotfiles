@@ -1,4 +1,4 @@
-# CLAUDE.md -- dotfiles repo context
+# CLAUDE.md: dotfiles repo context
 
 ## Repo Overview
 
@@ -6,46 +6,39 @@ Cross-platform dotfiles for Arch Linux (Hyprland/Omarchy) and macOS, managed wit
 
 ## Architecture
 
-Each top-level directory is a **stow package** that maps directly to `$HOME`:
+This repo is **public**. No employer names, internal repo names, credentials or personal data.
 
-### Cross-platform packages (always stowed)
-- `bash/` -> shell config (modular: envs, aliases, init, shell, personal, inputrc, completions) + mise config
-- `bin/` -> custom scripts (`~/.local/bin/`), install helpers (`bin/core/`), and shared deps-scripts
+### Stow packages (each mirrors `$HOME`)
+- `bash/` -> modular shell config + mise config
+- `bin/` -> cross-platform scripts in `~/.local/bin/`
+- `claude/` -> Claude Code skills. `~/.claude/CLAUDE.md`, `settings.json`, work skills and the opencode config stay local, never versioned here
 - `tmux/` -> tmux config with tpm plugins
-- `nvim/` -> neovim config (git submodule -> LeWawan/nvim, DO NOT edit inline). Also contains configs for tools used within nvim: lazygit, github-copilot, go
-
-### Platform-specific packages (one or the other)
+- `nvim/` -> neovim config (git submodule -> LeWawan/nvim, DO NOT edit inline)
 - `macos/` -> macOS only: Alacritty, AeroSpace, Sketchybar
-- `omarchy/` -> Linux only: Hyprland, Waybar, Walker, Alacritty, Btop, Fastfetch, Starship
+- `omarchy/` -> Linux only: Hyprland (Lua), Omarchy shell (`shell.json`), Alacritty, Btop, Fastfetch, Starship, MangoHud, gaming scripts
+- `coolercontrol/` -> Arch only, **stowed to `/` not `$HOME`** with sudo. See `coolercontrol/README.md`
 
-### System-level package
-- `coolercontrol/` -> CoolerControl fan profiles (Arch only) -- **stowed to `/` not `$HOME`** (uses `sudo stow -t /`). See `coolercontrol/README.md`.
-
-Platform detection: `bin/core/env` sets `STOW_FOLDERS` based on `uname -s` (Darwin -> macos, Linux -> omarchy). `coolercontrol` is NOT in `STOW_FOLDERS` -- it's handled separately in `setup-env` with `sudo stow -t /` because its files go to `/etc/coolercontrol/`.
+### Not packages
+- `install/` -> setup scripts. `env.sh` defines the package list and `restow`, `_helpers.sh` the logging and package manager helpers
+- `slicers/` -> 3D printing presets, linked by `install/link-slicers` (Linux and macOS paths)
 
 ## Key Conventions
 
-- **Stow structure**: files inside a package mirror `$HOME`. Example: `bash/.bashrc` -> `~/.bashrc`, `tmux/.config/tmux/tmux.conf` -> `~/.config/tmux/tmux.conf`. Exception: `coolercontrol/` targets `/` (system-level).
-- **One package = one thing you'd stow/unstow independently**. Platform packages (`omarchy/`, `macos/`) are stowed as a block -- don't split individual tools out of them.
+- **The repo is the reference**: never run `stow --adopt` directly, it overwrites repo files silently. Use `install/stow`, and `dotfiles-drift --adopt` or `--restore` on a conflict.
+- **`--no-folding`**: files are linked one by one so apps never write runtime state into the repo. After adding a file, run `install/stow` again. `nvim` is the exception.
+- **One package = one thing you'd stow/unstow independently**. Don't split tools out of `omarchy/` or `macos/`.
 - **XDG compliance**: configs go under `.config/` inside stow packages.
-- **Neovim is a submodule**: always use `git submodule update` to sync, never edit files in `nvim/.config/nvim/` directly from this repo.
-- **Shell is bash** (not zsh). Prompt is Starship. Tool versions managed by mise.
-- **Commit style**: conventional commits with scope -- `feat(omarchy):`, `fix(bash):`, `chore(nvim):`, `refactor:`.
+- **Shell is bash** (not zsh). Prompt is Starship. Dev tools come from the mise config.
+- **Lint**: `shellcheck -x -S warning` on any script you touch.
+- **Commit style**: conventional commits with scope, such as `feat(omarchy):`, `fix(bash):`, `chore(nvim):`, `refactor:`.
 
 ## Working with this repo
 
 ```bash
-# Stow a single package
-stow bash
-
-# Unstow
-stow -D bash
-
-# Full setup (interactive)
-./run
-
-# Snapshot current Hyprland/Waybar/etc configs into omarchy/
-bash bin/.local/scripts/omarchy-snapshot
+./run                    # interactive setup
+install/stow             # link everything
+install/stow -D          # unlink everything
+dotfiles-drift --diff    # what no longer matches the repo
 ```
 
 ## Platform-specific notes
@@ -53,29 +46,13 @@ bash bin/.local/scripts/omarchy-snapshot
 ### Linux (Arch + Hyprland)
 - Hyprland config is modular: `omarchy/.config/hypr/` has separate files for bindings, monitors, input, looknfeel, autostart.
 - The base Hyprland/Omarchy defaults are sourced first, then user overrides are applied.
-- After stowing omarchy, Hyprland auto-reloads (no manual `hyprctl reload` needed).
-- Custom scripts in `omarchy/.local/bin/`: gaming launchers (omarchy-gaming-install, omarchy-gaming-launch, omarchy-gaming-launch-opentrack), brightness toggle, opentrack-launcher (Python), vpns (WireGuard management).
+- `omarchy/.config/omarchy/hooks/post-update.d/dotfiles-drift.hook` runs after each Omarchy update and notifies when a versioned file was replaced or edited.
+- Custom scripts in `omarchy/.local/bin/`: gaming launchers (omarchy-gaming-install, omarchy-gaming-launch, omarchy-gaming-launch-opentrack), x11-clipboard-sync, brightness toggle, opentrack-launcher (Python), vpns (WireGuard management).
 
 ### macOS
 - AeroSpace for tiling WM, Sketchybar for status bar.
 - Alacritty uses `/opt/homebrew/bin/bash` as shell.
 - Sketchybar has its own items/ and plugins/ directories with shell scripts.
-
-## Install scripts (bin/core/deps-scripts/)
-
-All scripts source `_helpers.sh` which provides:
-- `install_pkg` -- cross-platform package install (pacman/apt/brew)
-- `install_dev_runtime` -- install a dev runtime via omarchy-install-dev-env or mise
-- `require_cmd` -- assert a command exists before proceeding
-- `log_info`, `log_warn`, `log_error` -- consistent logging
-- `is_linux`, `is_macos`, `is_arch` -- platform detection helpers
-
-Scripts:
-- `install-deps` -- system tools (ripgrep, fd, eza, stow, direnv, bash-completion, etc.). Note: `bat`, `fzf`, and `gum` are NOT included -- they must be installed separately.
-- `install-nvim` -- neovim (pacman on Arch, build from source elsewhere)
-- `install-tmux` -- tmux + tpm
-- `install-dev-env <runtime>` -- dev runtimes via mise. Supported: `node`, `pnpm`, `ni`, `rust`, `lua`
-- `install-coolercontrol` -- CoolerControl + cctv (Arch only, requires `secret-tool`, `curl`, `jq`)
 
 ## Do NOT
 

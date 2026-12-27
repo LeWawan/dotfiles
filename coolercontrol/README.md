@@ -6,7 +6,7 @@ It manages system-level configs in `/etc/coolercontrol/`.
 
 ## Usage
 
-**Do NOT run `stow coolercontrol` directly** — it will create broken symlinks in `$HOME`.
+**Do NOT run `stow coolercontrol` directly** because it will create broken symlinks in `$HOME`.
 
 Use the installer or stow manually with:
 
@@ -15,4 +15,4 @@ sudo stow -t / coolercontrol      # install
 sudo stow -t / -D coolercontrol   # uninstall
 ```
 
-This is handled automatically by `bin/core/setup-env`.
+This is handled automatically by `install/stow`.

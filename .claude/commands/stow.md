@@ -1,19 +1,11 @@
-Stow or unstow a dotfiles package.
+Link or unlink the dotfiles packages.
 
-Usage: /stow [package] or /stow -D [package]
+Usage: /stow or /stow -D
 
 Arguments: $ARGUMENTS
 
 Steps:
-1. Parse the arguments. If `-D` flag is present, this is an unstow operation. The package name is the remaining argument.
-2. Valid packages are the top-level directories that are stow packages: bash, bin, nvim, tmux, macos, omarchy, coolercontrol. If no package is given, list all available packages and ask which one(s) to stow.
-3. Check platform compatibility: `macos` only on Darwin, `omarchy`/`coolercontrol` only on Linux.
-4. Run the appropriate stow command from the repo root (`/home/wawan/.dotfiles`):
-   - **coolercontrol** is special -- it targets `/` not `$HOME`:
-     - Stow: `sudo stow -t / --adopt coolercontrol` then `git checkout -- coolercontrol`
-     - Unstow: `sudo stow -t / -D coolercontrol`
-   - All other packages target `$HOME` (default):
-     - Stow: `stow --adopt <package>` then `git checkout -- <package>` to restore repo versions
-     - Unstow: `stow -D <package>`
-5. If the package is `omarchy`, remind the user to run `hyprctl reload`.
-6. Show which symlinks were created/removed.
+1. Run `install/stow` from the repo root, or `install/stow -D` to unlink. Never call `stow --adopt` directly.
+2. On a conflict, show `dotfiles-drift --diff` and ask whether to run `dotfiles-drift --adopt` (keep live) or `dotfiles-drift --restore` (keep repo).
+3. `coolercontrol` targets `/` and needs sudo. If sudo asks for a password, give the user the command to run.
+4. On Linux, run `hyprctl reload` afterwards.
