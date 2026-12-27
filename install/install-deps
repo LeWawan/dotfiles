@@ -1,0 +1,34 @@
+#!/usr/bin/env bash
+source "$(dirname "$0")/_helpers.sh"
+
+log_info "Installing system dependencies..."
+
+COMMON=(ripgrep unzip stow cowsay direnv bash-completion eza fzf bat glab)
+
+case "$_PKG_MGR" in
+  pacman)
+    install_pkg "${COMMON[@]}" base-devel fd fortune-mod github-cli wl-clipboard starship
+    # Omarchy ships mise-bin, which conflicts with mise.
+    command -v mise &>/dev/null || install_pkg mise
+    ;;
+  apt)
+    sudo apt-get update
+    install_pkg "${COMMON[@]}" curl wget python3 python3-pip fd-find fortune-mod gcc make cmake libssl-dev gh wl-clipboard
+    command -v mise &>/dev/null || log_warn "mise is not in apt, see https://mise.jdx.dev"
+    ;;
+  brew)
+    brew update
+    # macOS ships bash 3.2, the config needs a recent one.
+    install_pkg "${COMMON[@]/%bash-completion/bash-completion@2}" bash curl wget fd fortune cmake gh mise starship
+    # Desktop: apps and fonts used by the macos package.
+    brew install FelixKratz/formulae/sketchybar
+    brew install --cask alacritty nikitabobko/tap/aerospace \
+      font-geist-mono font-geist-mono-nerd-font font-sf-pro font-sketchybar-app-font
+    ;;
+  *)
+    log_error "Unsupported platform."
+    exit 1
+    ;;
+esac
+
+log_info "System dependencies installed."

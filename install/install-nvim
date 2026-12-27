@@ -1,0 +1,17 @@
+#!/usr/bin/env bash
+source "$(dirname "$0")/_helpers.sh"
+
+log_info "Installing Neovim..."
+
+if is_arch || is_macos; then
+  install_pkg neovim
+else
+  # Distro packages are too old for this config, so use the official build.
+  arch=$(uname -m)
+  tarball="nvim-linux-${arch/aarch64/arm64}"
+  curl -fsSL "https://github.com/neovim/neovim/releases/latest/download/$tarball.tar.gz" | sudo tar -xz -C /opt
+  sudo ln -sf "/opt/$tarball/bin/nvim" /usr/local/bin/nvim
+fi
+
+nvim --version | head -1
+log_info "Neovim installed."

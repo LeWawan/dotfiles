@@ -1,96 +1,64 @@
 #!/usr/bin/env bash
 set -eo pipefail
 
-DOTFILES_DIR="$(cd "$(dirname "$0")" && pwd)"
-OS="$(uname -s)"
+cd "$(dirname "$0")"
 
-# Ensure gum is available
 if ! command -v gum &>/dev/null; then
-  echo "Error: gum is required. Install it first: https://github.com/charmbracelet/gum"
-  exit 1
+  if command -v pacman &>/dev/null; then
+    sudo pacman -S --noconfirm --needed gum
+  elif command -v brew &>/dev/null; then
+    brew install gum
+  else
+    echo "Error: gum is required. Install it first: https://github.com/charmbracelet/gum"
+    exit 1
+  fi
 fi
 
-install_dev_tools() {
-  local tools
-  tools=$(gum choose --no-limit \
-    --header "Select with Space, confirm with Enter" \
-    "node" \
-    "pnpm" \
-    "ni" \
-    "rust" \
-    "lua" \
-    "git") || true
+# In dependency order: stow and mise come from the system deps.
+menu=("Install system deps" "Stow dotfiles" "Install dev tools" "Install neovim" "Install tmux" "Link slicer presets" "Check drift")
+if command -v pacman &>/dev/null; then
+  menu+=("Install coolercontrol")
+fi
 
-  [[ -z "$tools" ]] && return
-
-  while IFS= read -r tool; do
-    bash "$DOTFILES_DIR/bin/core/deps-scripts/install-dev-env" "$tool"
-  done <<< "$tools"
+run_step() {
+  case "$1" in
+    "Install system deps") install/install-deps ;;
+    "Stow dotfiles")
+      # A new machine always has its own .bashrc, so offer the way out here.
+      if ! install/stow; then
+        gum confirm "Use the repo versions? Current files are kept as .bak" || return 1
+        bin/.local/bin/dotfiles-drift --restore || return 1
+      fi
+      if command -v hyprctl &>/dev/null && gum confirm "Reload Hyprland?"; then
+        hyprctl reload
+      fi
+      ;;
+    "Install dev tools") mise install ;;
+    "Install neovim") install/install-nvim ;;
+    "Install tmux") install/install-tmux ;;
+    "Link slicer presets") install/link-slicers ;;
+    "Check drift") bin/.local/bin/dotfiles-drift --diff ;;
+    "Install coolercontrol") install/install-coolercontrol ;;
+  esac
 }
 
-main() {
-  echo "=== Dotfiles Installer ==="
-  echo ""
+selections=$(gum choose --no-limit \
+  --header "Select with Space, confirm with Enter" \
+  "${menu[@]}") || true
+[[ -n "$selections" ]] || { echo "Nothing selected."; exit 0; }
 
-  # Build menu based on OS
-  local menu_items=("Stow dotfiles" "Install dev tools" "Install system deps" "Install neovim" "Install tmux")
-  if command -v pacman &>/dev/null; then
-    menu_items+=("Install coolercontrol" "Snapshot omarchy" "Link 3d print files")
-  fi
+# A failing step does not stop the next ones. Reading the list on fd 3 leaves
+# stdin to the steps, which may prompt.
+failed=()
+while IFS= read -r step <&3; do
+  echo
+  echo "=== $step"
+  run_step "$step" || failed+=("$step")
+done 3<<<"$selections"
 
-  local selections
-  selections=$(gum choose --no-limit \
-    --header "Select with Space, confirm with Enter" \
-    "${menu_items[@]}") || true
-
-  [[ -z "$selections" ]] && echo "Nothing selected." && exit 0
-
-  while IFS= read -r selection; do
-    case "$selection" in
-      "Stow dotfiles")
-        echo "[install] Stowing dotfiles..."
-        cd "$DOTFILES_DIR"
-        source "$DOTFILES_DIR/bin/core/env"
-        source "$DOTFILES_DIR/bin/core/setup-env"
-
-        if [[ "$OS" == "Linux" ]] && command -v hyprctl &>/dev/null; then
-          if gum confirm "Reload Hyprland?"; then
-            hyprctl reload
-          fi
-        fi
-        ;;
-      "Install dev tools")
-        install_dev_tools
-        ;;
-      "Install system deps")
-        echo "[install] Installing system dependencies..."
-        bash "$DOTFILES_DIR/bin/core/deps-scripts/install-deps"
-        ;;
-      "Link 3d print files")
-        echo "[install] Linking 3d print files..."
-        bash "$DOTFILES_DIR/bin/core/deps-scripts/link-3d-print-files"
-        ;;
-      "Install tmux")
-        echo "[install] Installing tmux..."
-        bash "$DOTFILES_DIR/bin/core/deps-scripts/install-tmux"
-        ;;
-      "Install neovim")
-        echo "[install] Installing neovim..."
-        bash "$DOTFILES_DIR/bin/core/deps-scripts/install-nvim"
-        ;;
-      "Install coolercontrol")
-        echo "[install] Installing coolercontrol..."
-        bash "$DOTFILES_DIR/bin/core/deps-scripts/install-coolercontrol"
-        ;;
-      "Snapshot omarchy")
-        echo "[install] Snapshotting omarchy configs..."
-        bash "$DOTFILES_DIR/bin/.local/scripts/omarchy-snapshot"
-        ;;
-    esac
-  done <<< "$selections"
-
-  echo ""
-  echo "Done!"
-}
-
-main
+echo
+if (( ${#failed[@]} )); then
+  printf 'Failed: %s\n' "${failed[@]}"
+  exit 1
+fi
+echo "Done!"

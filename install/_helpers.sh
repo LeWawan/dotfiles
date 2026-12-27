@@ -41,22 +41,6 @@ require_cmd() {
   fi
 }
 
-# Install a dev runtime via omarchy-install-dev-env or mise fallback
-install_dev_runtime() {
-  local runtime="$1"
-  if command -v omarchy-install-dev-env &>/dev/null; then
-    log_info "Using omarchy-install-dev-env..."
-    omarchy-install-dev-env "$runtime"
-  elif command -v mise &>/dev/null; then
-    log_info "Using mise..."
-    mise use --global "${runtime}@latest"
-  else
-    log_error "Neither omarchy-install-dev-env nor mise found."
-    log_error "Install mise first: https://mise.jdx.dev"
-    exit 1
-  fi
-}
-
 is_linux() { [[ "$(uname -s)" == "Linux" ]]; }
 is_macos() { [[ "$(uname -s)" == "Darwin" ]]; }
 is_arch()  { command -v pacman &>/dev/null; }

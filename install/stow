@@ -1,0 +1,38 @@
+#!/usr/bin/env bash
+# Link every package. The repo is the reference: on a conflict nothing is
+# overwritten, the script stops and dotfiles-drift says what to do.
+#   install/stow       link
+#   install/stow -D    unlink
+set -euo pipefail
+
+source "$(dirname "$0")/env.sh"
+
+if [[ "${1:-}" == "-D" ]]; then
+  stow -d "$DOTFILES" -t "$HOME" -D "${STOW_PACKAGES[@]}"
+  exit 0
+fi
+
+mkdir -p "$HOME/.config"
+
+# Cloned without --recursive
+if [[ ! -e "$DOTFILES/nvim/.config/nvim/init.lua" ]]; then
+  git -C "$DOTFILES" submodule update --init || echo "[stow] WARN: could not fetch the nvim submodule" >&2
+fi
+
+if ! restow "${STOW_PACKAGES[@]}"; then
+  echo
+  "$DOTFILES/bin/.local/bin/dotfiles-drift" || true
+  exit 1
+fi
+
+# System-level package, only when it is not linked yet (needs sudo).
+if command -v coolercontrol &>/dev/null; then
+  for f in "$DOTFILES"/coolercontrol/etc/coolercontrol/*; do
+    if [[ "$(readlink -f "/etc/coolercontrol/${f##*/}")" != "$(readlink -f "$f")" ]]; then
+      sudo stow -d "$DOTFILES" -t / -R coolercontrol
+      break
+    fi
+  done
+fi
+
+echo "[stow] done"
