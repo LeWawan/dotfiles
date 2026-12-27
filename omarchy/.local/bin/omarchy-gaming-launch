@@ -13,5 +13,9 @@ else
   export ENABLE_LAYER_MESA_ANTI_LAG=1
 fi
 
+# Text copied in the game reaches the desktop clipboard. Stops with the game ($$ becomes the game).
+env -u LD_PRELOAD -u LD_LIBRARY_PATH systemd-run --user --quiet --collect --unit=x11-clipboard-sync \
+  -p KillMode=process "$HOME/.local/bin/x11-clipboard-sync" $$ &>/dev/null || true
+
 # Launch with gamemode + mangohud overlay
 exec gamemoderun mangohud "$@"

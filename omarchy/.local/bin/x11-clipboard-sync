@@ -1,0 +1,104 @@
+#!/usr/bin/python3
+"""Transmet au bureau (Wayland) le texte copié dans une application X11, dont les jeux Proton.
+
+Hyprland 0.57 le refuse si aucune fenêtre X11 n'est active à cet instant, ce qui arrive en
+quittant WoW juste après Ctrl+C. Texte seulement, rien n'est enregistré ni affiché.
+Usage : x11-clipboard-sync [PID]   s'arrête quand ce processus se termine.
+"""
+import ctypes as C
+import os
+import select
+import subprocess
+import sys
+import time
+
+UL = C.c_ulong
+X = C.CDLL("libX11.so.6")
+XF = C.CDLL("libXfixes.so.3")
+X.XOpenDisplay.restype = C.c_void_p
+for f in ("XInternAtom", "XDefaultRootWindow", "XCreateSimpleWindow", "XGetSelectionOwner"):
+    getattr(X, f).restype = UL
+
+
+class Notify(C.Structure):  # XFixesSelectionNotifyEvent
+    _fields_ = [("type", C.c_int), ("serial", UL), ("send_event", C.c_int), ("display", C.c_void_p),
+                ("window", UL), ("subtype", C.c_int), ("owner", UL), ("selection", UL),
+                ("timestamp", UL), ("selection_timestamp", UL)]
+
+
+class Event(C.Union):
+    _fields_ = [("type", C.c_int), ("notify", Notify), ("pad", C.c_long * 24)]
+
+
+d = C.c_void_p(X.XOpenDisplay(None))
+if not d:
+    sys.exit("pas d'affichage X11")
+atom = lambda name: UL(X.XInternAtom(d, name.encode(), 0))
+root = UL(X.XDefaultRootWindow(d))
+win = UL(X.XCreateSimpleWindow(d, root, 0, 0, 1, 1, 0, UL(0), UL(0)))
+CLIPBOARD, PROP = atom("CLIPBOARD"), atom("X11_CLIPBOARD_SYNC")
+
+
+def prop(window, name):
+    """Valeur brute d'une propriété (8 bits : octets, 32 bits : liste), None si absente."""
+    kind, fmt, count, rest, data = UL(), C.c_int(), UL(), UL(), C.POINTER(C.c_ubyte)()
+    X.XGetWindowProperty(d, window, name, C.c_long(0), C.c_long(1 << 22), 0, UL(0), C.byref(kind),
+                         C.byref(fmt), C.byref(count), C.byref(rest), C.byref(data))
+    if not data:
+        return None
+    n = count.value
+    value = bytes(data[:n]) if fmt.value == 8 else list(C.cast(data, C.POINTER(UL))[:n])
+    X.XFree(data)
+    return value
+
+
+def convert(target):
+    X.XDeleteProperty(d, win, PROP)
+    X.XConvertSelection(d, CLIPBOARD, atom(target), PROP, win, UL(0))
+    X.XFlush(d)
+    ev = Event()
+    for _ in range(40):
+        time.sleep(0.05)
+        if X.XCheckTypedWindowEvent(d, win, 31, C.byref(ev)):  # 31 : SelectionNotify
+            return prop(win, PROP)
+    return None
+
+
+def owner():
+    return X.XGetSelectionOwner(d, CLIPBOARD)
+
+
+def sync():
+    time.sleep(0.3)  # laisse Hyprland faire le transfert lui-même
+    src = owner()
+    if not src or src >> 21 == wm:
+        return
+    if convert("x-kde-passwordManagerHint"):
+        return
+    text = convert("UTF8_STRING")  # très gros textes (INCR) : liste, donc ignorés
+    if not isinstance(text, bytes) or not text or owner() != src:
+        return
+    now = subprocess.run(["wl-paste", "-n", "-t", "text"], capture_output=True, timeout=3).stdout
+    if now != text:
+        subprocess.run(["wl-copy"], input=text, timeout=3)
+
+
+# Hyprland possède le presse-papiers X11 quand la copie vient du bureau : rien à faire alors.
+wm = (prop(root, atom("_NET_SUPPORTING_WM_CHECK")) or [0])[0] >> 21
+base, err = C.c_int(), C.c_int()
+XF.XFixesQueryExtension(d, C.byref(base), C.byref(err))
+XF.XFixesSelectSelectionInput(d, win, CLIPBOARD, UL(1))
+X.XFlush(d)
+pid = sys.argv[1] if len(sys.argv) > 1 else None
+while not pid or os.path.exists("/proc/" + pid):
+    if not X.XPending(d):
+        select.select([X.XConnectionNumber(d)], [], [], 2)
+    copied, ev = False, Event()
+    while X.XPending(d):
+        X.XNextEvent(d, C.byref(ev))
+        copied |= ev.type == base.value and ev.notify.owner >> 21 != wm
+    if copied:
+        try:
+            sync()
+        except subprocess.TimeoutExpired:
+            pass
