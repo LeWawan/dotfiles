@@ -60,10 +60,6 @@ o.bind("SUPER + CTRL + M", "Toggle night brightness", "/home/wawan/.local/bin/om
 hl.unbind("SUPER + SHIFT + S")
 o.bind("SUPER + SHIFT + S", "Steam", { launch = "steam", focus = "steam" })
 
--- Dashlane (replaces default 1password on SUPER+SHIFT+SLASH)
-hl.unbind("SUPER + SHIFT + SLASH")
-o.bind("SUPER + SHIFT + SLASH", "Dashlane", { webapp = "chrome-extension://fdjamakpfbbddfjaooikfcpapjohcfmg/index.html##/credentials" })
-
 -- Discord
 o.bind("SUPER + SHIFT + ALT + D", "Discord", { webapp = "https://discord.com/channels/@me", focus = true })
 
@@ -73,7 +69,11 @@ o.bind("SUPER + SHIFT + ALT + E", "Element", { webapp = "https://app.element.io/
 
 -- MammouthAI (replaces default ChatGPT on SUPER+SHIFT+A)
 hl.unbind("SUPER + SHIFT + A")
-o.bind("SUPER + SHIFT + A", "MammouthAI", { webapp = "https://mammouth.ai/app/a/default" })
+-- The personal URL comes from ~/.config/hypr/private.lua, which is not versioned.
+local has_private, private = pcall(require, "hypr.private")
+o.bind("SUPER + SHIFT + A", "MammouthAI", {
+  webapp = has_private and private.mammouth_url or "https://mammouth.ai/app/a/default",
+})
 
 -- Proton Mail (replaces default hey Email on SUPER+SHIFT+E)
 hl.unbind("SUPER + SHIFT + E")
