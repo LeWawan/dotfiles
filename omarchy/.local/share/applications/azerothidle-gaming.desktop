@@ -1,0 +1,8 @@
+[Desktop Entry]
+Version=1.0
+Type=Application
+Terminal=false
+Name=Azeroth Idle (Gaming)
+Comment=Azeroth Idle with gamemode + MangoHud, in its own Chromium profile
+Exec=sh -c "exec omarchy-gaming-launch chromium --user-data-dir=\\$HOME/.local/share/azerothidle-chromium --app=https://azerothidle.com/ --ozone-platform=x11 --use-angle=vulkan --enable-features=Vulkan,VulkanFromANGLE,DefaultANGLEVulkan"
+Icon=chrome-bkibfjphhiocpnnmkcigcmhnlcgdachb-Default
