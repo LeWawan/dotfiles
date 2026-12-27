@@ -1,0 +1,3 @@
+#!/bin/bash
+# Warn when an Omarchy update replaced or edited a versioned config.
+"$HOME/.local/bin/dotfiles-drift" --notify

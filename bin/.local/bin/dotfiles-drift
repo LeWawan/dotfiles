@@ -1,0 +1,72 @@
+#!/usr/bin/env bash
+# Find configs that no longer match the dotfiles repo, for instance after an
+# Omarchy update replaced a symlink with its own file.
+#
+#   dotfiles-drift             list drifted files (exit 1 if any)
+#   dotfiles-drift --diff      same, with the differences (- repo, + live)
+#   dotfiles-drift --adopt     copy live files into the repo, then relink
+#   dotfiles-drift --restore   relink the repo files, live ones kept as .bak
+#   dotfiles-drift --notify    desktop notification, used by the post-update hook
+set -euo pipefail
+
+DOTFILES="${DOTFILES:-$HOME/.dotfiles}"
+source "$DOTFILES/install/env.sh"
+
+mode="${1:-}"
+case "$mode" in
+  "" | --diff | --adopt | --restore | --notify) ;;
+  *) sed -n '2,10s/^# \{0,1\}//p' "$0"; exit 2 ;;
+esac
+
+drifted=()
+for pkg in "${STOW_PACKAGES[@]}"; do
+  while IFS= read -r -d '' file; do
+    [[ -e "$DOTFILES/$file" ]] || continue
+    live="$HOME/${file#*/}"
+    [[ "$(readlink -f "$live" || true)" == "$(readlink -f "$DOTFILES/$file")" ]] || drifted+=("$file")
+  done < <(git -C "$DOTFILES" ls-files -z --cached --others --exclude-standard -- "$pkg")
+done
+
+# An update can also write through a symlink. That lands in the repo as a diff.
+edited="$(git -C "$DOTFILES" status --short --ignore-submodules -- "${STOW_PACKAGES[@]}")"
+
+if [[ "$mode" == --notify ]]; then
+  if (( ${#drifted[@]} )) || [[ -n "$edited" ]]; then
+    notify-send -u critical "Dotfiles drift" \
+      "${#drifted[@]} file(s) unlinked, $(grep -c . <<<"$edited" || true) uncommitted. Run dotfiles-drift --diff"
+  fi
+  exit 0
+fi
+
+if [[ -n "$edited" ]]; then
+  printf 'Uncommitted changes in the repo:\n%s\n\n' "$edited"
+fi
+
+if (( ${#drifted[@]} == 0 )); then
+  echo "All dotfiles are linked."
+  exit 0
+fi
+
+for file in "${drifted[@]}"; do
+  live="$HOME/${file#*/}"
+  if [[ -f "$live" ]]; then state=replaced; else state=missing; fi
+  case "$mode" in
+    --adopt)
+      # cat keeps the repo file's permissions.
+      if [[ $state == replaced ]]; then cat "$live" >"$DOTFILES/$file"; rm "$live"; fi
+      ;;
+    --restore)
+      if [[ $state == replaced ]]; then mv "$live" "$live.bak.$(date +%s)"; fi
+      ;;
+  esac
+  echo "$state  ~/${file#*/}"
+  if [[ "$mode" == --diff && $state == replaced ]]; then
+    diff -u "$DOTFILES/$file" "$live" || true
+  fi
+done
+
+case "$mode" in
+  --adopt) restow "${STOW_PACKAGES[@]}"; echo "Review with: git -C $DOTFILES diff" ;;
+  --restore) restow "${STOW_PACKAGES[@]}" ;;
+  *) printf '\nKeep live versions: dotfiles-drift --adopt\nKeep repo versions: dotfiles-drift --restore\n'; exit 1 ;;
+esac
